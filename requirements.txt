@@ -6,4 +6,3 @@ joblib
 requests
 plotly
 fpdf
-PyPDF2

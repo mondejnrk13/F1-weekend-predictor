@@ -44,15 +44,9 @@ import numpy as np
 import joblib
 import time
 import requests
-try:
-    import PyPDF2
-    PDF_AVAILABLE = True
-except Exception:
-    PDF_AVAILABLE = False
-
 import io
 import warnings
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.model_selection import train_test_split
@@ -76,129 +70,6 @@ except Exception:
 
 # App config
 st.set_page_config(page_title="F1 Weekend Predictor", layout="wide")
-
-# Inject custom CSS for Monzo/RBS-inspired UI
-custom_css = '''
-<style>
-:root {
-    --f1-bg: #0F232E;
-    --f1-card-bg: #152B37;
-    --f1-accent: #04FF87;
-    --f1-text-main: #FFFFFF;
-    --f1-muted: #9FB3C8;
-}
-
-html, body, [data-testid="stAppViewContainer"], .stApp {
-    background-color: var(--f1-bg) !important;
-    color: var(--f1-text-main) !important;
-    font-family: "SF Pro Extended", "SF Pro Text", -apple-system, BlinkMacSystemFont, system-ui, sans-serif !important;
-}
-
-section.main > div {
-    padding-top: 1.5rem;
-}
-
-.block-container {
-    padding-top: 1.5rem;
-    padding-bottom: 3rem;
-    max-width: 1200px;
-}
-
-[data-testid="stSidebar"] {
-    background: linear-gradient(180deg, #0F232E 0%, #020B11 100%) !important;
-    border-right: 1px solid rgba(255,255,255,0.08);
-}
-[data-testid="stSidebar"] * {
-    color: var(--f1-text-main) !important;
-    font-family: "SF Pro Extended", "SF Pro Text", -apple-system, BlinkMacSystemFont, system-ui, sans-serif !important;
-}
-
-h1, h2, h3, h4, h5, h6 {
-    letter-spacing: 0.03em;
-    font-weight: 600 !important;
-    color: var(--f1-text-main) !important;
-}
-
-.stMarkdown, .stDataFrame, .stTable, .element-container, [data-testid="stVerticalBlockBorderWrapper"] {
-    border-radius: 18px !important;
-}
-
-button[kind="primary"], button[kind="secondary"], .stButton > button {
-    border-radius: 999px !important;
-    border: none !important;
-    background: var(--f1-accent) !important;
-    color: #0F232E !important;
-    font-weight: 600 !important;
-    letter-spacing: 0.03em;
-    box-shadow: 0 8px 20px rgba(4, 255, 135, 0.28);
-}
-.stButton > button:hover {
-    filter: brightness(1.08);
-    transform: translateY(-1px);
-    box-shadow: 0 12px 26px rgba(4, 255, 135, 0.35);
-}
-
-.stTabs [data-baseweb="tab-list"] {
-    gap: 0.5rem;
-    padding-bottom: 0.25rem;
-    border-bottom: 1px solid rgba(255,255,255,0.12);
-}
-.stTabs [data-baseweb="tab"] {
-    border-radius: 999px !important;
-    padding: 0.4rem 1.3rem !important;
-    background: transparent;
-    color: var(--f1-muted);
-    font-weight: 500;
-}
-.stTabs [aria-selected="true"] {
-    background: rgba(4,255,135,0.12);
-    color: var(--f1-accent) !important;
-}
-
-input, textarea, select {
-    border-radius: 12px !important;
-    border: 1px solid rgba(255,255,255,0.12) !important;
-    background-color: #131F28 !important;
-    color: var(--f1-text-main) !important;
-    font-family: "SF Pro Extended", "SF Pro Text", -apple-system, BlinkMacSystemFont, system-ui, sans-serif !important;
-}
-input:focus, textarea:focus, select:focus {
-    outline: 2px solid var(--f1-accent) !important;
-    box-shadow: 0 0 0 1px var(--f1-accent) !important;
-}
-
-[data-testid="stTickBar"] > div {
-    background: rgba(255,255,255,0.08) !important;
-}
-[data-testid="stSlider"] [data-baseweb="slider"] > div > div {
-    background: var(--f1-accent) !important;
-}
-
-.stDataFrame table, .stTable table {
-    background-color: transparent !important;
-    color: var(--f1-text-main) !important;
-}
-.stDataFrame thead tr, .stTable thead tr {
-    background-color: #172A36 !important;
-}
-.stDataFrame tbody tr:nth-child(even) {
-    background-color: rgba(255,255,255,0.02) !important;
-}
-
-.stAlert {
-    border-radius: 14px !important;
-    border: 1px solid rgba(255,255,255,0.16) !important;
-}
-
-details > summary {
-    font-weight: 600;
-    letter-spacing: 0.03em;
-}
-</style>
-'''
-# Custom F1 app theming
-st.markdown(custom_css, unsafe_allow_html=True)
-
 RANDOM_STATE = 42
 np.random.seed(RANDOM_STATE)
 
@@ -351,7 +222,9 @@ def predict_order(reg_pipeline, driver_dicts):
     preds = reg_pipeline.predict(df)
     df = df.copy()
     df['pred_finish'] = preds
-    return df[['driver', 'pred_finish']].sort_values('pred_finish').reset_index(drop=True)
+    df_out = df[['driver', 'pred_finish']].sort_values('pred_finish').reset_index(drop=True)
+    df_out.index = df_out.index + 1
+    return df_out
 
 def simulate_race_mc(reg_pipeline, driver_dicts, runs=2000, noise_sd=1.6):
     df = prepare_input_df(driver_dicts)
@@ -367,7 +240,9 @@ def simulate_race_mc(reg_pipeline, driver_dicts, runs=2000, noise_sd=1.6):
     for d in drivers:
         arr = np.array(results[d])
         rows.append({'driver': d, 'avg_finish': float(arr.mean()), 'podium_prob': float(np.mean(arr <= 3.0)), 'win_prob': float(np.mean(arr <= 1.4))})
-    return pd.DataFrame(rows).sort_values('avg_finish').reset_index(drop=True)
+    df_out = pd.DataFrame(rows).sort_values('avg_finish').reset_index(drop=True)
+    df_out.index = df_out.index + 1
+    return df_out
 
 # -----------------------------
 # Simple Elo class
@@ -473,154 +348,21 @@ def download_ergast(season_start=1950, season_end=None, pause=0.4):
 # -----------------------------
 
 # -----------------------------
-# Live calendar & FIA upgrade helpers
+# Live F1 calendar helper (upcoming race)
 # -----------------------------
+def get_current_or_next_race():
+    """Best-effort detection of the current or next race using Ergast.
 
-TEAM_NAMES_2025 = [
-    "Oracle Red Bull Racing",
-    "Scuderia Ferrari",
-    "Mercedes-AMG PETRONAS Formula One Team",
-    "McLaren Formula 1 Team",
-    "Aston Martin Aramco Formula One Team",
-    "BWT Alpine F1 Team",
-    "Williams Racing",
-    "VISA Cash App RB Formula One Team",
-    "Stake F1 Team Kick Sauber",
-    "MoneyGram Haas F1 Team",
-]
-
-
-def get_preset_f1_2025_grid():
-        """Return a 20-car grid for the 2025 F1 season with sensible baseline strengths.
-
-        This is a static approximation based on the official 2025 entry list and
-        public information about the competitive order. You can still edit the grid
-        in the UI after loading it.
-        """
-
-        base = {
-            "McLaren Formula 1 Team": {
-                "team_strength": 0.92,
-                "drivers": [
-                    ("Lando Norris", 0.04),
-                    ("Oscar Piastri", 0.01),
-                ],
-            },
-            "Oracle Red Bull Racing": {
-                "team_strength": 0.90,
-                "drivers": [
-                    ("Max Verstappen", 0.05),
-                    ("Yuki Tsunoda", -0.02),
-                ],
-            },
-            "Scuderia Ferrari": {
-                "team_strength": 0.88,
-                "drivers": [
-                    ("Charles Leclerc", 0.03),
-                    ("Lewis Hamilton", 0.04),
-                ],
-            },
-            "Mercedes-AMG PETRONAS Formula One Team": {
-                "team_strength": 0.86,
-                "drivers": [
-                    ("George Russell", 0.02),
-                    ("Kimi Antonelli", -0.01),
-                ],
-            },
-            "Aston Martin Aramco Formula One Team": {
-                "team_strength": 0.82,
-                "drivers": [
-                    ("Fernando Alonso", 0.03),
-                    ("Lance Stroll", -0.05),
-                ],
-            },
-            "VISA Cash App RB Formula One Team": {
-                "team_strength": 0.79,
-                "drivers": [
-                    ("Liam Lawson", 0.01),
-                    ("Isack Hadjar", -0.03),
-                ],
-            },
-            "Williams Racing": {
-                "team_strength": 0.77,
-                "drivers": [
-                    ("Alexander Albon", 0.02),
-                    ("Carlos Sainz Jr.", 0.03),
-                ],
-            },
-            "BWT Alpine F1 Team": {
-                "team_strength": 0.75,
-                "drivers": [
-                    ("Pierre Gasly", 0.01),
-                    ("Franco Colapinto", -0.02),
-                ],
-            },
-            "Stake F1 Team Kick Sauber": {
-                "team_strength": 0.73,
-                "drivers": [
-                    ("Nico Hülkenberg", 0.01),
-                    ("Gabriel Bortoleto", -0.03),
-                ],
-            },
-            "MoneyGram Haas F1 Team": {
-                "team_strength": 0.71,
-                "drivers": [
-                    ("Esteban Ocon", 0.01),
-                    ("Oliver Bearman", -0.02),
-                ],
-            },
-        }
-
-        grid = []
-        for team_name, info in base.items():
-            t_strength = float(np.clip(info["team_strength"], 0.05, 0.99))
-            for dname, delta in info["drivers"]:
-                driver_skill = float(np.clip(t_strength + delta, 0.05, 0.99))
-                recent_form = float(np.clip(driver_skill + 0.02, 0.01, 0.99))
-                qual_skill = float(np.clip(driver_skill + 0.01, 0.01, 0.99))
-                aggression = 0.5
-                overtaking = 0.7
-                drs_effectiveness = 0.75
-                tyre_deg_sensitivity = 0.65
-                track_evolution = 0.7
-                fuel_mode = 0.75
-                tarmac_type = "mixed"
-                temperature = 32.0
-                humidity = 0.4
-                rain_prob = 0.2
-                practice_perf = float(np.clip(driver_skill + 0.01, 0.01, 0.99))
-                grid.append({
-                    "driver": dname,
-                    "team": team_name,
-                    "team_strength": t_strength,
-                    "driver_skill": driver_skill,
-                    "recent_form": recent_form,
-                    "qual_skill": qual_skill,
-                    "aggression": aggression,
-                    "overtaking": overtaking,
-                    "drs_effectiveness": drs_effectiveness,
-                    "tyre_deg_sensitivity": tyre_deg_sensitivity,
-                    "track_evo": track_evolution,
-                    "fuel_mode": fuel_mode,
-                    "tarmac_type": tarmac_type,
-                    "temperature": temperature,
-                    "humidity": humidity,
-                    "rain_prob": rain_prob,
-                    "practice_perf": practice_perf,
-                })
-        return grid
-
-
-def _now_utc():
-    try:
-        return datetime.now(timezone.utc)
-    except Exception:
-        return datetime.utcnow()
-
-def get_current_f1_race_from_ergast():
-    """Best-effort detection of the current or next race using the Ergast API.
-
-    Returns a small dict or None if it fails.
+    Returns a small dict like:
+    {
+        'season': int,
+        'round': int,
+        'raceName': str,
+        'date': 'YYYY-MM-DD',
+        'circuit': str | None,
+        'country': str | None,
+    }
+    or None if it fails.
     """
     try:
         resp = requests.get("https://ergast.com/api/f1/current.json", timeout=10)
@@ -630,197 +372,58 @@ def get_current_f1_race_from_ergast():
         races = data.get("MRData", {}).get("RaceTable", {}).get("Races", [])
         if not races:
             return None
-        today = _now_utc().date()
-        # pick the next race whose date >= today, otherwise the last race in the list
-        best = None
+        # decide using today's UTC date
+        today = datetime.utcnow().date()
+        target = None
         for r in races:
             try:
                 r_date = datetime.strptime(r.get("date"), "%Y-%m-%d").date()
             except Exception:
                 continue
-            if r_date >= today and best is None:
-                best = r
+            if r_date >= today:
+                target = r
                 break
-            best = r
-        if best is None:
-            return None
+        if target is None:
+            target = races[-1]
         return {
-            "season": int(best.get("season")),
-            "round": int(best.get("round")),
-            "raceName": best.get("raceName"),
-            "date": best.get("date"),
-            "circuit": (best.get("Circuit") or {}).get("circuitName"),
-            "country": ((best.get("Circuit") or {}).get("Location") or {}).get("country"),
+            "season": int(target.get("season")),
+            "round": int(target.get("round")),
+            "raceName": target.get("raceName"),
+            "date": target.get("date"),
+            "circuit": (target.get("Circuit") or {}).get("circuitName"),
+            "country": ((target.get("Circuit") or {}).get("Location") or {}).get("country"),
         }
     except Exception:
         return None
-
-def get_completed_sessions_for_race(season: int, rnd: int):
-    """Return a dict describing which major sessions are completed for a given race.
-
-    Uses Ergast endpoints for race, sprint and qualifying. It is intentionally
-    conservative: if an endpoint returns no races or no results, that session
-    is treated as not complete.
-    """
-    base = f"https://ergast.com/api/f1/{season}/{rnd}"
-    out = {"race_done": False, "sprint_done": False, "quali_done": False}
-    try:
-        r = requests.get(base + "/results.json", timeout=10)
-        if r.status_code == 200:
-            j = r.json()
-            races = j.get("MRData", {}).get("RaceTable", {}).get("Races", [])
-            if races and races[0].get("Results"):
-                out["race_done"] = True
-    except Exception:
-        pass
-    try:
-        r = requests.get(base + "/sprint.json", timeout=10)
-        if r.status_code == 200:
-            j = r.json()
-            races = j.get("MRData", {}).get("RaceTable", {}).get("Races", [])
-            if races and races[0].get("SprintResults"):
-                out["sprint_done"] = True
-    except Exception:
-        pass
-    try:
-        r = requests.get(base + "/qualifying.json", timeout=10)
-        if r.status_code == 200:
-            j = r.json()
-            races = j.get("MRData", {}).get("RaceTable", {}).get("Races", [])
-            if races and races[0].get("QualifyingResults"):
-                out["quali_done"] = True
-    except Exception:
-        pass
-    return out
-
-def guess_fia_car_presentation_url(race_info: dict):
-    """Construct a best-effort FIA URL for the Car Presentation Submissions PDF.
-
-    This follows patterns like:
-    https://www.fia.com/system/files/decision-document/2025_spanish_grand_prix_-_car_presentation_submissions.pdf
-
-    Returns a URL string or None.
-    """
-    if not race_info:
-        return None
-    season = race_info.get("season")
-    race_name = race_info.get("raceName") or ""
-    if not season or not race_name:
-        return None
-    slug = race_name.lower().strip()
-    # Normalise some common pieces
-    slug = slug.replace("grand prix", "grand_prix")
-    slug = slug.replace("á", "a").replace("ã", "a").replace("ó", "o").replace("ö","o")
-    slug = slug.replace("ã", "a").replace("ç", "c")
-    slug = "_".join(slug.split())
-    return f"https://www.fia.com/system/files/decision-document/{season}_{slug}_-_car_presentation_submissions.pdf"
-
-def extract_fia_upgrade_scores(pdf_bytes: bytes):
-    """Heuristic parser for FIA car presentation PDFs.
-
-    It scans the extracted text for each team name and counts how many times
-    words like 'Updated' appear near that team. The result is normalised to
-    0..1 per team so it can be used to gently scale team_strength.
-    """
-    if not PDF_AVAILABLE:
-        return {}
-    try:
-        reader = PyPDF2.PdfReader(io.BytesIO(pdf_bytes))
-        text_all = ""
-        for page in reader.pages:
-            try:
-                text_all += "\n" + (page.extract_text() or "")
-            except Exception:
-                continue
-        if not text_all:
-            return {}
-        lower = text_all.lower()
-        scores = {}
-        for team in TEAM_NAMES_2025:
-            t = team.lower()
-            idx = 0
-            raw = 0
-            while True:
-                pos = lower.find(t, idx)
-                if pos == -1:
-                    break
-                window = lower[pos:pos+800]
-                raw += window.count("updated")
-                raw += window.count("update")
-                idx = pos + 1
-            if raw > 0:
-                scores[team] = raw
-        if not scores:
-            return {}
-        max_raw = max(scores.values())
-        return {k: v / max_raw for k, v in scores.items()}
-    except Exception:
-        return {}
-
-def fetch_fia_upgrades_for_race(race_info: dict):
-    """Fetch and parse FIA car-presentation data for the given race.
-
-    Returns a dict with:
-      - 'url': the PDF URL (if we resolved one)
-      - 'scores': mapping team -> [0,1] upgrade index
-    or None on failure.
-    """
-    url = guess_fia_car_presentation_url(race_info)
-    if not url:
-        return None
-    try:
-        resp = requests.get(url, timeout=15)
-        if resp.status_code != 200 or not resp.content:
-            return None
-        scores = extract_fia_upgrade_scores(resp.content)
-        return {"url": url, "scores": scores}
-    except Exception:
-        return None
-
-def apply_fia_upgrades_to_grid(grid, upgrades_scores, scale: float = 0.04):
-    """Return a copy of the grid with team_strength adjusted for FIA upgrades.
-
-    scale controls how much a 'full' upgrade (score=1.0) moves team_strength.
-    """
-    if not upgrades_scores:
-        return [dict(row) for row in grid]
-    out = []
-    for row in grid:
-        new_row = dict(row)
-        team = new_row.get("team")
-        if team and team in upgrades_scores:
-            factor = 1.0 + scale * float(upgrades_scores[team])
-            try:
-                ts = float(new_row.get("team_strength", 0.6))
-            except Exception:
-                ts = 0.6
-            ts = float(_np.clip(ts * factor, 0.05, 0.99))
-            new_row["team_strength"] = ts
-        out.append(new_row)
-    return out
 
 # UI: Header and model build
 # -----------------------------
 st.title('F1 Weekend Predictor — Full Suite')
 st.markdown('Use the panels to train models, build roster, run session predictions, and run historic ELO analysis.')
 
+# Detect and cache upcoming race info
+if 'race_info' not in st.session_state:
+    st.session_state['race_info'] = get_current_or_next_race()
+
+race_info = st.session_state.get('race_info')
+if race_info:
+    st.markdown(
+        f"**Upcoming target race:** {race_info['raceName']} — "
+        f"Round {race_info['round']} of {race_info['season']} "
+        f"({race_info['date']} · {race_info.get('country')})"
+    )
+else:
+    st.caption('Upcoming race info is temporarily unavailable (Ergast API).')
+
 # Build or load models
 if 'models' not in st.session_state:
     st.session_state['models'] = None
 
-
-# Live weekend / FIA upgrades session state
-if 'live_data' not in st.session_state:
-    st.session_state['live_data'] = {
-        'last_fetch': None,
-        'race_info': None,
-        'session_summary': None,
-        'fia_upgrades': None,
-        'fia_pdf_url': None,
-    }
-
 with st.sidebar:
     st.header('Models & Data')
+
+if st.button('Refresh upcoming race'):
+    st.session_state['race_info'] = get_current_or_next_race()
     if st.button('Train models on synthetic data'):
         with st.spinner('Training...'):
             st.session_state['models'] = build_and_train_models()
@@ -839,85 +442,6 @@ with st.sidebar:
     else:
         st.write('No models trained yet. Click "Train models on synthetic data"')
 
-st.markdown('---')
-with st.expander('Live weekend & FIA upgrades (beta)', expanded=False):
-    st.caption('Uses Ergast for calendar/sessions and FIA car presentation PDFs for upgrades.')
-    auto_target = st.checkbox('Follow current race automatically', value=True, key='live_auto_race')
-    force_refresh = st.button('Refresh live data now', key='live_force')
-    live = st.session_state.get('live_data', {})
-    need_refresh = force_refresh
-
-    # Decide if we should refresh based on time
-    last_fetch = live.get('last_fetch') if isinstance(live, dict) else None
-    if auto_target:
-        if last_fetch is None:
-            need_refresh = True
-        else:
-            try:
-                age_min = (_now_utc() - last_fetch).total_seconds() / 60.0
-                if age_min > 10:
-                    need_refresh = True
-            except Exception:
-                need_refresh = True
-
-    if need_refresh and auto_target:
-        race_info = get_current_f1_race_from_ergast()
-        sess = None
-        upgrades = None
-        fia_info = None
-        if race_info:
-            sess = get_completed_sessions_for_race(race_info['season'], race_info['round'])
-            fia_info = fetch_fia_upgrades_for_race(race_info)
-            if fia_info:
-                upgrades = fia_info.get('scores') or {}
-        st.session_state['live_data'] = {
-            'last_fetch': _now_utc(),
-            'race_info': race_info,
-            'session_summary': sess,
-            'fia_upgrades': upgrades,
-            'fia_pdf_url': fia_info.get('url') if fia_info else None,
-        }
-        live = st.session_state['live_data']
-
-    race_info = live.get('race_info') if isinstance(live, dict) else None
-    sess = live.get('session_summary') if isinstance(live, dict) else None
-    upgrades = (live.get('fia_upgrades') or {}) if isinstance(live, dict) else {}
-    fia_url = live.get('fia_pdf_url') if isinstance(live, dict) else None
-    upgrade_scale = st.slider('Upgrade impact strength (max team_strength boost)', 0.0, 0.15, 0.06, 0.01, key='live_upgrade_scale')
-    st.session_state['upgrade_scale'] = float(upgrade_scale)
-
-
-    if race_info:
-        st.write(f"**Target race:** {race_info['raceName']} ({race_info['season']} Round {race_info['round']})")
-        st.write(f"Date: {race_info['date']} — {race_info.get('country')}")
-    else:
-        st.info('No current race detected yet.')
-
-    if sess:
-        status_bits = []
-        if sess.get('quali_done'):
-            status_bits.append('Qualifying ✔')
-        else:
-            status_bits.append('Qualifying ✖')
-        if sess.get('sprint_done'):
-            status_bits.append('Sprint ✔')
-        if sess.get('race_done'):
-            status_bits.append('Race ✔')
-        st.write('Session status: ' + ' • '.join(status_bits))
-
-    if fia_url:
-        st.write('FIA car presentation PDF:')
-        st.write(f"{fia_url}")
-    if upgrades:
-        st.write('Detected upgrade intensity (0–1):')
-        up_rows = [{'Team': k, 'Upgrade index': round(float(v), 3)} for k, v in sorted(upgrades.items(), key=lambda kv: kv[1], reverse=True)]
-        st.dataframe(pd.DataFrame(up_rows))
-    else:
-        st.caption('No FIA upgrade signal detected yet for this race (or parsing failed).')
-
-    st.caption('When upgrades are detected, team_strength is gently boosted in weekend predictions.')
-
-
 # Ensure we have models
 if st.session_state['models'] is None:
     with st.spinner('Training default models (first-run)...'):
@@ -932,12 +456,10 @@ st.header('Build Weekend Grid')
 if 'grid' not in st.session_state:
     st.session_state['grid'] = []
 
-col1, col2, col3 = st.columns([3,3,1])
+col1, col2 = st.columns([3,1])
 with col1:
     dname = st.text_input('Driver name')
 with col2:
-    team_name = st.text_input('Team (optional)')
-with col3:
     add = st.button('Add driver')
 
 # attribute sliders
@@ -963,7 +485,6 @@ if add:
     else:
         st.session_state['grid'].append({
             'driver': dname.strip(),
-            'team': team_name.strip() if team_name else None,
             'team_strength': float(team_strength),
             'driver_skill': float(driver_skill),
             'recent_form': float(recent_form),
@@ -995,23 +516,16 @@ st.header('Predict all sessions')
 mc_runs = st.slider('Monte Carlo runs for GP race', 100, 5000, 2000, step=100)
 
 if st.button('Predict Weekend (All Sessions)'):
+    race_info = st.session_state.get('race_info')
+    if race_info:
+        st.caption(f"Predictions for: {race_info['raceName']} ({race_info['season']} Round {race_info['round']}) on {race_info['date']}")
     grid = st.session_state.get('grid', [])
     if len(grid) < 2:
         st.error('Add at least 2 drivers to simulate')
     else:
-        # Apply FIA upgrades (if any) to a copy of the grid
-        live = st.session_state.get('live_data', {})
-        upgrades = (live.get('fia_upgrades') or {}) if isinstance(live, dict) else {}
-        scale = float(st.session_state.get('upgrade_scale', 0.06))
-        if upgrades:
-            grid_used = apply_fia_upgrades_to_grid(grid, upgrades, scale=scale)
-            st.info('FIA car-presentation upgrades detected — team_strength has been boosted accordingly for this simulation.')
-        else:
-            grid_used = [dict(row) for row in grid]
-
         # Sprint Quali: heuristic based on qual_skill and practice
         st.subheader('Sprint Qualifying order (predicted)')
-        sq_df = prepare_input_df(grid_used)
+        sq_df = prepare_input_df(grid)
         sq_df['score'] = (1 - sq_df['qual_skill']) * 3.0 + (1 - sq_df['team_strength']) * 2.0 + (1 - sq_df['practice_perf']) * 1.0
         sq_order = sq_df.sort_values('score')[['driver']].reset_index(drop=True)
         sq_order.index = sq_order.index + 1
@@ -1019,12 +533,12 @@ if st.button('Predict Weekend (All Sessions)'):
 
         # Sprint Race
         st.subheader('Sprint Race (Monte Carlo)')
-        sr_results = simulate_race_mc(models['reg'], grid_used, runs=max(200, mc_runs//5), noise_sd=1.8)
+        sr_results = simulate_race_mc(models['reg'], grid, runs=max(200, mc_runs//5), noise_sd=1.8)
         st.dataframe(sr_results)
 
         # GP Quali
         st.subheader('GP Qualifying order (predicted)')
-        gpq_df = prepare_input_df(grid_used)
+        gpq_df = prepare_input_df(grid)
         gpq_df['score'] = (1 - gpq_df['qual_skill']) * 3.0 + (1 - gpq_df['team_strength']) * 2.0 + (1 - gpq_df['practice_perf']) * 1.0
         gpq_order = gpq_df.sort_values('score')[['driver']].reset_index(drop=True)
         gpq_order.index = gpq_order.index + 1
@@ -1032,7 +546,7 @@ if st.button('Predict Weekend (All Sessions)'):
 
         # GP Race
         st.subheader('GP Race (Monte Carlo)')
-        gpr_results = simulate_race_mc(models['reg'], grid_used, runs=mc_runs, noise_sd=1.6)
+        gpr_results = simulate_race_mc(models['reg'], grid, runs=mc_runs, noise_sd=1.6)
         st.dataframe(gpr_results)
 
         # Elo update example
@@ -1320,8 +834,3 @@ else:
 # Footer
 st.markdown('---')
 st.caption('This app is a demo. Replace synthetic data with curated historic datasets for calibrated, production-grade models.')
-
-if st.button('Load 2025 F1 full grid (preset)', key='btn_preset_2025'):
-    st.session_state['grid'] = get_preset_f1_2025_grid()
-    st.success('Loaded 2025 F1 grid preset (20 cars). You can still edit or add entries.')
-
